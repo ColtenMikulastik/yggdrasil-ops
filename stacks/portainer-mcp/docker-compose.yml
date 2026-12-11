@@ -1,0 +1,34 @@
+# Portainer MCP (HTTP mode) so agents can inspect / redeploy stacks.
+# NOTE: upstream says this project is deprecated and "not recommended for production" (https://github.com/portainer/portainer-mcp).
+# Starts READ-ONLY. Flip PORTAINER_READ_ONLY to 0 only when you want agents to deploy.
+name: portainer-mcp
+services:
+  portainer-mcp:
+    # Docker Hub has version tags only (no :latest). The MINOR must match your Portainer minor (2.45.x <-> 2.45.x).
+    image: portainer/portainer-mcp:${PORTAINER_MCP_VERSION:-2.45}
+    container_name: portainer-mcp
+    ports:
+      - 8211:17717
+    environment:
+      - PORTAINER_URL=${PORTAINER_URL:?set PORTAINER_URL}
+      # shared gate secret clients send as "Authorization: Bearer <token>" (openssl rand -hex 32). Keep in Infisical.
+      - PORTAINER_MCP_AUTH_TOKEN=${PORTAINER_MCP_AUTH_TOKEN:?set PORTAINER_MCP_AUTH_TOKEN}
+      # exact host:port clients put in the URL, otherwise the server answers 421
+      - PORTAINER_MCP_ALLOWED_HOSTS=${PORTAINER_MCP_ALLOWED_HOSTS:?set PORTAINER_MCP_ALLOWED_HOSTS}
+      # non-loopback bind refuses to boot without a TLS posture. This is plaintext on the LAN/VPN,
+      # the gate token and each user's Portainer key cross the wire unencrypted (see readme for the TLS option).
+      - PORTAINER_MCP_DANGEROUSLY_ALLOW_PLAINTEXT_HTTP=1
+      # smallest useful surface
+      - PORTAINER_READ_ONLY=${PORTAINER_READ_ONLY:-1}
+      - PORTAINER_NO_PROXY=1            # no docker_proxy / kubernetes_proxy passthrough tools
+      - PORTAINER_PROFILES=BASE,DOCKER,GITOPS
+      - PORTAINER_TLS_VERIFY=${PORTAINER_TLS_VERIFY:-1}   # 0 if Portainer uses a self-signed cert
+      - PORTAINER_TIMEOUT=${PORTAINER_TIMEOUT:-120}       # raise for big stack deploys
+      # do NOT set PORTAINER_API_KEY: in HTTP mode each client sends its own key and the server refuses to boot if set
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    restart: unless-stopped
