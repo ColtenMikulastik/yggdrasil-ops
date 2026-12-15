@@ -30,18 +30,19 @@ services:
     healthcheck:
       test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      timeout: 10s
+      retries: 12       # ~2 min of failed checks before "unhealthy"
+      start_period: 90s # failed checks during VPN connect don't count
     restart: unless-stopped
 
   kasm:
-    image: kasmweb/desktop:${KASM_VERSION:-1.18.0}
+    image: kasmweb/desktop:${KASM_VERSION:-1.19.0}
     container_name: kasm-desktop
     network_mode: "service:gluetun"
     depends_on:
       gluetun:
         condition: service_healthy
+        restart: true   # if gluetun is restarted/recreated by compose, restart the desktop too (it shares gluetun's netns)
     environment:
       - VNC_PW=${VNC_PW:?set VNC_PW}
     volumes:
