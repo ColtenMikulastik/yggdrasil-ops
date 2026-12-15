@@ -13,8 +13,6 @@ services:
     volumes:
       - kasm-profile:/home/kasm-user/persistent   # survives container recreation; save files here
     shm_size: 512m   # browsers crash with the default 64m
-    security_opt:
-      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
