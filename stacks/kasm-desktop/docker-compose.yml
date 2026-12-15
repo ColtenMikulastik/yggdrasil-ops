@@ -1,17 +1,51 @@
-# Single-container Kasm browser desktop (Ubuntu Noble + XFCE), served over HTTPS on 6901.
-# This is the standalone kasmweb workspace image, not the full Kasm Workspaces platform.
-# Login: user "kasm_user", password = VNC_PW.
+# Kasm browser desktop (Ubuntu + XFCE) whose traffic all goes through a Gluetun VPN tunnel.
+# The desktop shares gluetun's network namespace, so if the VPN drops there is no route out (kill switch).
+# Start/stop the whole stack on demand; the profile volume keeps your files between runs.
+# Login: user "kasm_user", password = VNC_PW. URL: https://<host>:8212 (self-signed cert).
+#
+# Needs NET_ADMIN + /dev/net/tun, which Portainer blocks for non-admin users:
+# deploy as an admin, or enable device/capability access for the user's role.
 name: kasm-desktop
 services:
-  kasm-desktop:
-    image: kasmweb/ubuntu-noble-desktop:${KASM_VERSION:-1.18.0}
-    container_name: kasm-desktop
+  gluetun:
+    image: qmcgaw/gluetun:${GLUETUN_VERSION:-v3}
+    container_name: kasm-gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
     ports:
-      - 8212:6901
+      - 8212:6901   # published here because the desktop has no network of its own
+    environment:
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - VPN_TYPE=wireguard
+      - WIREGUARD_PRIVATE_KEY=${PRIVATE_KEY:?set PRIVATE_KEY}
+      - SERVER_COUNTRIES=${COUNTRY:?set COUNTRY}
+      - DOT=off
+      - DNS_ADDRESS=10.2.0.1
+      # gluetun drops inbound traffic by default; let the LAN reach the desktop UI
+      - FIREWALL_INPUT_PORTS=6901
+      # uncomment if the desktop needs to reach LAN services
+      # - FIREWALL_OUTBOUND_SUBNETS=192.168.1.0/24
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  kasm:
+    image: kasmweb/desktop:${KASM_VERSION:-1.18.0}
+    container_name: kasm-desktop
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
     environment:
       - VNC_PW=${VNC_PW:?set VNC_PW}
     volumes:
-      - kasm-profile:/home/kasm-user/persistent   # survives container recreation; save files here
+      - kasm-profile:/home/kasm-user/persistent   # save files here to keep them
     shm_size: 512m   # browsers crash with the default 64m
     restart: unless-stopped
 
