@@ -1,0 +1,21 @@
+# Single-container Kasm browser desktop (Ubuntu Noble + XFCE), served over HTTPS on 6901.
+# This is the standalone kasmweb workspace image, not the full Kasm Workspaces platform.
+# Login: user "kasm_user", password = VNC_PW.
+name: kasm-desktop
+services:
+  kasm-desktop:
+    image: kasmweb/ubuntu-noble-desktop:${KASM_VERSION:-1.18.0}
+    container_name: kasm-desktop
+    ports:
+      - 8212:6901
+    environment:
+      - VNC_PW=${VNC_PW:?set VNC_PW}
+    volumes:
+      - kasm-profile:/home/kasm-user/persistent   # survives container recreation; save files here
+    shm_size: 512m   # browsers crash with the default 64m
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  kasm-profile:
